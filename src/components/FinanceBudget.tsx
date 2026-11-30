@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useAppData } from '../hooks/useAppData';
 import { formatCurrency } from '../utils/formatters';
-import { Plus, Trash2, Edit3, TrendingUp, Save, Calendar, Wallet } from 'lucide-react';
+import { Plus, Trash2, Edit3, TrendingUp, Save, Calendar, Wallet, CheckCircle2 } from 'lucide-react';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
 import { FixedBill } from '../types';
 
@@ -390,13 +390,17 @@ export const FinanceBudget: React.FC = () => {
     }, 0) + totalRendimentos;
   }, [data.transactions, totalRendimentos]);
 
-  // Saldo em conta com o valor das contas fixas pendentes do mês descontado
-  const saldoAposContasFixas = saldoCorrente - pendingFixedBills;
+  const totalReceitasAtuais = currentSalary + currentExtra;
+
+  // Saldo da conta com o salário previsto (saldo em conta atual + receitas previstas do mês)
+  const saldoContaComSalario = saldoCorrente + totalReceitasAtuais;
+
+  // Saldo da conta com o salário previsto após deduzir as contas fixas pendentes
+  const saldoAposContasFixas = saldoContaComSalario - pendingFixedBills;
 
   // Contas a descontar do salário a receber:
   // As contas já pagas (com o saldo em conta anterior) NÃO são descontadas do salário a receber!
   // Deduz-se apenas as contas fixas que ainda estão PENDENTES.
-  const totalReceitasAtuais = currentSalary + currentExtra;
   const saldoPrevisto = totalReceitasAtuais - pendingFixedBills;
 
   const projectionData = useMemo(
@@ -527,12 +531,12 @@ export const FinanceBudget: React.FC = () => {
 
         <div className="pt-4 border-t border-white/20 relative z-10 space-y-3">
           {/* Métricas de Saldo em Conta */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-black/20 p-3.5 rounded-2xl border border-white/10">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 bg-black/20 p-3.5 rounded-2xl border border-white/10">
             <div>
               <div className="flex items-center gap-1.5 mb-1">
                 <Wallet className="w-3.5 h-3.5 text-indigo-200 shrink-0" />
                 <p className="text-indigo-100 text-[10px] font-bold uppercase tracking-wider">
-                  Saldo em Conta
+                  Saldo da Conta Atual
                 </p>
               </div>
               <p className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
@@ -540,19 +544,35 @@ export const FinanceBudget: React.FC = () => {
               </p>
               <p className="text-[10px] text-indigo-200/80 mt-0.5">Saldo real disponível agora</p>
             </div>
+
             <div>
               <div className="flex items-center gap-1.5 mb-1">
                 <TrendingUp className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
                 <p className="text-indigo-100 text-[10px] font-bold uppercase tracking-wider">
+                  Saldo c/ Salário Previsto
+                </p>
+              </div>
+              <p className="text-lg sm:text-xl font-extrabold text-emerald-300 tracking-tight">
+                {formatCurrency(saldoContaComSalario, data.settings.currency)}
+              </p>
+              <p className="text-[10px] text-indigo-200/80 mt-0.5">
+                Saldo atual + {formatCurrency(totalReceitasAtuais, data.settings.currency)} previstos
+              </p>
+            </div>
+
+            <div className="sm:col-span-2 lg:col-span-1">
+              <div className="flex items-center gap-1.5 mb-1">
+                <CheckCircle2 className="w-3.5 h-3.5 text-purple-200 shrink-0" />
+                <p className="text-indigo-100 text-[10px] font-bold uppercase tracking-wider">
                   Saldo c/ Contas Descontadas
                 </p>
               </div>
-              <p className={`text-lg sm:text-xl font-extrabold tracking-tight ${saldoAposContasFixas >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+              <p className={`text-lg sm:text-xl font-extrabold tracking-tight ${saldoAposContasFixas >= 0 ? 'text-white' : 'text-rose-300'}`}>
                 {formatCurrency(saldoAposContasFixas, data.settings.currency)}
               </p>
               <p className="text-[10px] text-indigo-200/80 mt-0.5">
                 {pendingFixedBills > 0
-                  ? `Após pagar ${formatCurrency(pendingFixedBills, data.settings.currency)} de contas pendentes`
+                  ? `Após deduzir ${formatCurrency(pendingFixedBills, data.settings.currency)} pendentes`
                   : 'Todas as contas fixas já pagas'}
               </p>
             </div>
