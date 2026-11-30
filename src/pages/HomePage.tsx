@@ -356,7 +356,17 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigateTab, onOpenRendime
 
   const contasPendentesAtual = Math.max(0, projectedFixedBillsCurrent - paidFixedBillsCurrent) + unpaidNormalBillsCurrent;
 
-  const salarioAcumuladoAtual = saldoCorrente + totalRendaAtual;
+  const isSalaryReceivedCurrent = data.transactions.some(
+    t => t.type === 'receita' && (t.source === 'salario' || t.category === 'Salário') && t.date.startsWith(realCurrentYyyyMm)
+  );
+
+  const salarioRecebidoAtual = data.transactions
+    .filter(t => t.type === 'receita' && (t.source === 'salario' || t.category === 'Salário') && t.date.startsWith(realCurrentYyyyMm))
+    .reduce((acc, t) => acc + t.amount, 0);
+
+  const faltaReceberAtual = isSalaryReceivedCurrent ? 0 : Math.max(0, totalRendaAtual - salarioRecebidoAtual);
+
+  const salarioAcumuladoAtual = saldoCorrente + faltaReceberAtual;
   const budgetRestanteAtual = salarioAcumuladoAtual - contasPendentesAtual;
   const mesAtualNome = monthsNames[realCurrentMonthIndex];
 
