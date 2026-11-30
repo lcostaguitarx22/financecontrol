@@ -392,8 +392,22 @@ export const FinanceBudget: React.FC = () => {
 
   const totalReceitasAtuais = currentSalary + currentExtra;
 
-  // Saldo da conta com o salário previsto (saldo em conta atual + receitas previstas do mês)
-  const saldoContaComSalario = saldoCorrente + totalReceitasAtuais;
+  const salarioRecebidoNoMes = useMemo(() => {
+    return (data.transactions || [])
+      .filter(t => t.type === 'receita' && (t.source === 'salario' || t.category === 'Salário') && t.date.startsWith(selectedMonth))
+      .reduce((acc, t) => acc + t.amount, 0);
+  }, [data.transactions, selectedMonth]);
+
+  // Se o salário já foi recebido no mês (isSalaryReceived), o valor já está somado ao saldoCorrente!
+  // Se ainda não foi recebido, o que falta entrar na conta é totalReceitasAtuais - salarioRecebidoNoMes
+  const faltaReceberSalario = isSalaryReceived 
+    ? 0 
+    : Math.max(0, totalReceitasAtuais - salarioRecebidoNoMes);
+
+  // Saldo da conta com o salário previsto:
+  // Se o salário ainda não entrou na conta, soma o valor que falta receber ao saldo atual.
+  // Se já entrou (isSalaryReceived), o saldo atual (saldoCorrente) já reflete o recebimento.
+  const saldoContaComSalario = saldoCorrente + faltaReceberSalario;
 
   // Saldo da conta com o salário previsto após deduzir as contas fixas pendentes
   const saldoAposContasFixas = saldoContaComSalario - pendingFixedBills;
@@ -556,7 +570,9 @@ export const FinanceBudget: React.FC = () => {
                 {formatCurrency(saldoContaComSalario, data.settings.currency)}
               </p>
               <p className="text-[10px] text-indigo-200/80 mt-0.5">
-                Saldo atual + {formatCurrency(totalReceitasAtuais, data.settings.currency)} previstos
+                {isSalaryReceived
+                  ? 'Salário do mês já creditado na conta'
+                  : `Saldo atual + ${formatCurrency(faltaReceberSalario, data.settings.currency)} a receber`}
               </p>
             </div>
 
