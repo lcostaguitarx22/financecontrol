@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, AreaChart, Area } from 'recharts';
 import { useAppData } from '../hooks/useAppData';
-import { formatCurrency, formatDateBr } from '../utils/formatters';
+import { formatCurrency, formatDateBr, getMonthKeyFromDueDate, getDayFromDueDate } from '../utils/formatters';
 import { TabType } from '../types';
 import { DayDetailsModal, CalendarEvent } from '../components/modals/DayDetailsModal';
 import { toggleBillPaid, addBill } from '../services/storage';
@@ -77,7 +77,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigateTab, onOpenRendime
     const virtualBills: any[] = [];
     (data.fixedBills || []).forEach(b => {
       const bRecurrence = b.recurrence || 'mensal';
-      const bMonthKey = b.dueDate ? b.dueDate.substring(0, 7) : '';
+      const bMonthKey = getMonthKeyFromDueDate(b.dueDate);
       let shouldShow = true;
       if (bMonthKey) {
         if (bRecurrence === 'unico') {
@@ -89,7 +89,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigateTab, onOpenRendime
       if (shouldShow && b.dueDate) {
         const alreadyGenerated = data.bills.some(realBill => realBill.fixedBillId === b.id && realBill.dueDate.startsWith(yyyyMm));
         if (!alreadyGenerated) {
-          const fakeDueDate = `${yyyyMm}-${b.dueDate.split('-')[2]}`;
+          const day = getDayFromDueDate(b.dueDate) || '01';
+          const fakeDueDate = `${yyyyMm}-${day}`;
           virtualBills.push({
             id: `virtual-${b.id}-${yyyyMm}`,
             title: b.name,
@@ -224,7 +225,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigateTab, onOpenRendime
     // Contas fixas (evitando duplicação)
     (data.fixedBills || []).forEach(b => {
       const bRecurrence = b.recurrence || 'mensal';
-      const bMonthKey = b.dueDate ? b.dueDate.substring(0, 7) : '';
+      const bMonthKey = getMonthKeyFromDueDate(b.dueDate);
 
       let shouldShow = true;
       if (bMonthKey) {
@@ -235,7 +236,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigateTab, onOpenRendime
         }
       }
 
-      if (shouldShow && b.dueDate && b.dueDate.split('-')[2] === dayStr) {
+      const bDay = getDayFromDueDate(b.dueDate);
+      if (shouldShow && bDay === dayStr) {
         const alreadyGenerated = data.bills.some(realBill => realBill.fixedBillId === b.id && realBill.dueDate.startsWith(currentYyyyMm));
         if (!alreadyGenerated) {
           events.push({ id: b.id, title: b.name, amount: b.amount, type: 'debito', source: 'conta_fixa' });
@@ -299,7 +301,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigateTab, onOpenRendime
 
   (data.fixedBills || []).forEach(b => {
     const bRecurrence = b.recurrence || 'mensal';
-    const bMonthKey = b.dueDate ? b.dueDate.substring(0, 7) : '';
+    const bMonthKey = getMonthKeyFromDueDate(b.dueDate);
 
     let shouldShow = true;
     if (bMonthKey) {
@@ -313,7 +315,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigateTab, onOpenRendime
     if (shouldShow && b.dueDate) {
       const alreadyGenerated = data.bills.some(realBill => realBill.fixedBillId === b.id && realBill.dueDate.startsWith(currentYyyyMm));
       if (!alreadyGenerated) {
-        const fakeDueDate = `${currentYyyyMm}-${b.dueDate.split('-')[2]}`;
+        const day = getDayFromDueDate(b.dueDate) || '01';
+        const fakeDueDate = `${currentYyyyMm}-${day}`;
         selectedMonthBillsList.push({ id: b.id, title: b.name, amount: b.amount, dueDate: fakeDueDate, status: 'pendente', isFixed: true });
       }
     }
@@ -334,7 +337,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigateTab, onOpenRendime
 
   const projectedFixedBillsCurrent = (data.fixedBills || []).reduce((acc, b) => {
     const bRecurrence = b.recurrence || 'mensal';
-    const bMonthKey = b.dueDate ? b.dueDate.substring(0, 7) : '';
+    const bMonthKey = getMonthKeyFromDueDate(b.dueDate);
     let shouldShow = true;
     if (bMonthKey) {
       if (bRecurrence === 'unico') {
@@ -382,7 +385,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigateTab, onOpenRendime
 
   const projectedFixedBills = (data.fixedBills || []).reduce((acc, b) => {
     const bRecurrence = b.recurrence || 'mensal';
-    const bMonthKey = b.dueDate ? b.dueDate.substring(0, 7) : '';
+    const bMonthKey = getMonthKeyFromDueDate(b.dueDate);
     let shouldShow = true;
     if (bMonthKey) {
       if (bRecurrence === 'unico') {
@@ -416,7 +419,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigateTab, onOpenRendime
 
   const projectedFixedBillsAnother = (data.fixedBills || []).reduce((acc, b) => {
     const bRecurrence = b.recurrence || 'mensal';
-    const bMonthKey = b.dueDate ? b.dueDate.substring(0, 7) : '';
+    const bMonthKey = getMonthKeyFromDueDate(b.dueDate);
     let shouldShow = true;
     if (bMonthKey) {
       if (bRecurrence === 'unico') {

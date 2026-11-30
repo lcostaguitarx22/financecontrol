@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useAppData } from '../hooks/useAppData';
-import { formatCurrency } from '../utils/formatters';
+import { formatCurrency, getMonthKeyFromDueDate, getDayFromDueDate } from '../utils/formatters';
 import { Plus, Trash2, Edit3, TrendingUp, Save, Calendar, Wallet, CheckCircle2 } from 'lucide-react';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
 import { FixedBill } from '../types';
@@ -150,12 +150,10 @@ export const FinanceBudget: React.FC = () => {
                const isTargetMonth = selectedMonth ? realBill.dueDate.startsWith(selectedMonth) : true;
                if (realBill.status === 'pendente' || isTargetMonth) {
                   let newDueDate = realBill.dueDate;
-                  if (bill.dueDate && bill.dueDate.includes('-')) {
-                     const day = bill.dueDate.split('-')[2];
-                     if (day && realBill.dueDate.includes('-')) {
-                       const yyyymm = realBill.dueDate.substring(0, 7);
-                       newDueDate = `${yyyymm}-${day}`;
-                     }
+                  const day = getDayFromDueDate(bill.dueDate);
+                  const yyyymm = getMonthKeyFromDueDate(realBill.dueDate);
+                  if (day && yyyymm) {
+                    newDueDate = `${yyyymm}-${day}`;
                   }
 
                   if (realBill.status === 'pago' && realBill.transactionId) {
@@ -269,16 +267,31 @@ export const FinanceBudget: React.FC = () => {
     setNewBill({ name: '', amount: 0, category: 'Moradia', dueDate: '', paymentSource: '', recurrence: 'mensal' });
   };
 
-  // Calcula projeção para os próximos 6 meses
-  const generateProjection = (paidWithBalanceInSelectedMonth: number) => {
-    const monthsNames = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
-    const currentD = new Date();
+  // Mês atual real do calendário
+  const today = useMemo(() => new Date(), []);
+  const realCurrentYyyyMm = useMemo(() => {
+    return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+  }, [today]);
 
-    // Obter array de salários ordenados por data para fallback
-    const knownSalaries = Object.entries(data.monthlySalaries || {})
+  const isCurrentMonth = selectedMonth === realCurrentYyyyMm;
+  const isFutureMonth = selectedMonth > realCurrentYyyyMm;
+
+  const monthNames = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+  const [selYearStr, selMonthStr] = selectedMonth.split('-');
+  const selMonthIndex = parseInt(selMonthStr, 10) - 1;
+  const selectedMonthFriendly = `${monthNames[selMonthIndex] || ''} de ${selYearStr}`;
+
+  const knownSalaries = useMemo(() => {
+    return Object.entries(data.monthlySalaries || {})
       .sort((a, b) => a[0].localeCompare(b[0]))
       .map(e => e[1]);
-    const lastKnownSalary = knownSalaries.length > 0 ? knownSalaries[knownSalaries.length - 1] : (data.salary || 0);
+  }, [data.monthlySalaries]);
+  const lastKnownSalary = knownSalaries.length > 0 ? knownSalaries[knownSalaries.length - 1] : (data.salary || 0);
+
+  // Calcula projeção para os próximos 6 meses
+  const generateProjection = (paidWithBalanceInCurrentMonth: number) => {
+    const monthsNames = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+    const currentD = new Date();
 
     // We need to filter fixed bills for each target month in projection
     const allFixedBills = data.fixedBills || [];
@@ -295,8 +308,8 @@ export const FinanceBudget: React.FC = () => {
       // Calculate total bills for this specific month
       const monthTotalBills = allFixedBills.reduce((acc, bill) => {
         const bRecurrence = bill.recurrence || 'mensal';
-        const bMonthKey = bill.dueDate ? bill.dueDate.substring(0, 7) : '';
-        if (!bMonthKey) return acc + bill.amount; // fallback if no date
+        const bMonthKey = getMonthKeyFromDueDate(bill.dueDate);
+        if (!bMonthKey) return acc + bill.amount;
 
         if (bRecurrence === 'unico') {
           return bMonthKey === targetYyyyMm ? acc + bill.amount : acc;
@@ -306,10 +319,10 @@ export const FinanceBudget: React.FC = () => {
         }
       }, 0);
 
-      // Se for o mês selecionado e houver contas pagas com saldo em conta, deduz apenas o que resta pagar do salário
+      // Se for o mês atual real e houver contas pagas com saldo em conta, deduz apenas o que resta pagar do salário
       let effectiveMonthBills = monthTotalBills;
-      if (targetYyyyMm === selectedMonth && paidWithBalanceInSelectedMonth > 0) {
-        effectiveMonthBills = Math.max(0, monthTotalBills - paidWithBalanceInSelectedMonth);
+      if (targetYyyyMm === realCurrentYyyyMm && paidWithBalanceInCurrentMonth > 0) {
+        effectiveMonthBills = Math.max(0, monthTotalBills - paidWithBalanceInCurrentMonth);
       }
 
       const totalReceitas = monthSalary + monthExtra;
@@ -328,7 +341,7 @@ export const FinanceBudget: React.FC = () => {
   const filteredFixedBills = useMemo(() => {
     return (data.fixedBills || []).filter(bill => {
       const bRecurrence = bill.recurrence || 'mensal';
-      const bMonthKey = bill.dueDate ? bill.dueDate.substring(0, 7) : '';
+      const bMonthKey = getMonthKeyFromDueDate(bill.dueDate);
       if (!bMonthKey) return true;
       if (bRecurrence === 'unico') {
         return bMonthKey === selectedMonth;
@@ -404,22 +417,173 @@ export const FinanceBudget: React.FC = () => {
     ? 0 
     : Math.max(0, totalReceitasAtuais - salarioRecebidoNoMes);
 
-  // Saldo da conta com o salário previsto:
-  // Se o salário ainda não entrou na conta, soma o valor que falta receber ao saldo atual.
-  // Se já entrou (isSalaryReceived), o saldo atual (saldoCorrente) já reflete o recebimento.
+  // Saldo da conta com o salário previsto (para o mês selecionado direto):
   const saldoContaComSalario = saldoCorrente + faltaReceberSalario;
-
-  // Saldo da conta com o salário previsto após deduzir as contas fixas pendentes
   const saldoAposContasFixas = saldoContaComSalario - pendingFixedBills;
-
-  // Contas a descontar do salário a receber:
-  // As contas já pagas (com o saldo em conta anterior) NÃO são descontadas do salário a receber!
-  // Deduz-se apenas as contas fixas que ainda estão PENDENTES.
   const saldoPrevisto = totalReceitasAtuais - pendingFixedBills;
 
+  // --- CÁLCULO DE PROJEÇÃO MULTI-MESES ACUMULADA A PARTIR DO MÊS ATUAL REAL ---
+  const isSalaryReceivedCurrent = useMemo(() => {
+    return (data.transactions || []).some(
+      t => t.type === 'receita' && (t.source === 'salario' || t.category === 'Salário') && t.date.startsWith(realCurrentYyyyMm)
+    );
+  }, [data.transactions, realCurrentYyyyMm]);
+
+  const salarioRecebidoCurrent = useMemo(() => {
+    return (data.transactions || [])
+      .filter(t => t.type === 'receita' && (t.source === 'salario' || t.category === 'Salário') && t.date.startsWith(realCurrentYyyyMm))
+      .reduce((acc, t) => acc + t.amount, 0);
+  }, [data.transactions, realCurrentYyyyMm]);
+
+  const totalReceitasCurrent = (data.monthlySalaries?.[realCurrentYyyyMm] ?? lastKnownSalary) + (data.monthlyExtras?.[realCurrentYyyyMm] ?? 0);
+  const faltaReceberCurrent = isSalaryReceivedCurrent ? 0 : Math.max(0, totalReceitasCurrent - salarioRecebidoCurrent);
+
+  const pendingBillsCurrent = useMemo(() => {
+    let pending = 0;
+    (data.fixedBills || []).forEach(bill => {
+      const bRecurrence = bill.recurrence || 'mensal';
+      const bMonthKey = getMonthKeyFromDueDate(bill.dueDate);
+      const shouldInclude = bRecurrence === 'unico' ? bMonthKey === realCurrentYyyyMm : (!bMonthKey || bMonthKey <= realCurrentYyyyMm);
+      if (!shouldInclude) return;
+
+      const cleanBillName = bill.name.trim().toLowerCase();
+      const generatedBill = (data.bills || []).find(b => 
+        (b.fixedBillId === bill.id || (b.title && b.title.trim().toLowerCase() === cleanBillName)) &&
+        b.dueDate && b.dueDate.startsWith(realCurrentYyyyMm)
+      );
+      const hasPaymentTx = (data.transactions || []).some(t => 
+        t.type === 'despesa' && 
+        t.date && t.date.startsWith(realCurrentYyyyMm) &&
+        (
+          (generatedBill && generatedBill.transactionId === t.id) ||
+          t.description.toLowerCase().includes(cleanBillName)
+        )
+      );
+      const isPaid = (generatedBill && generatedBill.status === 'pago') || hasPaymentTx;
+      if (!isPaid) {
+        pending += bill.amount;
+      }
+    });
+
+    const normalUnpaid = (data.bills || [])
+      .filter(b => !b.fixedBillId && b.dueDate && b.dueDate.startsWith(realCurrentYyyyMm) && b.status !== 'pago')
+      .reduce((acc, b) => acc + b.amount, 0);
+
+    return pending + normalUnpaid;
+  }, [data.fixedBills, data.bills, data.transactions, realCurrentYyyyMm]);
+
+  const paidBillsCurrent = useMemo(() => {
+    let paid = 0;
+    (data.fixedBills || []).forEach(bill => {
+      const bRecurrence = bill.recurrence || 'mensal';
+      const bMonthKey = getMonthKeyFromDueDate(bill.dueDate);
+      const shouldInclude = bRecurrence === 'unico' ? bMonthKey === realCurrentYyyyMm : (!bMonthKey || bMonthKey <= realCurrentYyyyMm);
+      if (!shouldInclude) return;
+
+      const cleanBillName = bill.name.trim().toLowerCase();
+      const generatedBill = (data.bills || []).find(b => 
+        (b.fixedBillId === bill.id || (b.title && b.title.trim().toLowerCase() === cleanBillName)) &&
+        b.dueDate && b.dueDate.startsWith(realCurrentYyyyMm)
+      );
+      const hasPaymentTx = (data.transactions || []).some(t => 
+        t.type === 'despesa' && 
+        t.date && t.date.startsWith(realCurrentYyyyMm) &&
+        (
+          (generatedBill && generatedBill.transactionId === t.id) ||
+          t.description.toLowerCase().includes(cleanBillName)
+        )
+      );
+      const isPaid = (generatedBill && generatedBill.status === 'pago') || hasPaymentTx;
+      if (isPaid) {
+        paid += bill.amount;
+      }
+    });
+    return paid;
+  }, [data.fixedBills, data.bills, data.transactions, realCurrentYyyyMm]);
+
+  // Saldo final projetado ao término do mês atual real:
+  const endingBalanceCurrent = (saldoCorrente + faltaReceberCurrent) - pendingBillsCurrent;
+
+  // Projeção mês a mês para meses futuros
+  const futureProjection = useMemo(() => {
+    if (!isFutureMonth) return null;
+
+    let runningBalance = endingBalanceCurrent;
+    let cursor = new Date(today.getFullYear(), today.getMonth() + 1, 1);
+    const [targetYear, targetMonth] = selectedMonth.split('-').map(Number);
+    const targetDate = new Date(targetYear, targetMonth - 1, 1);
+
+    let projectedStartBalance = runningBalance;
+    let projectedWithSalary = runningBalance;
+    let projectedAfterBills = runningBalance;
+    let targetMonthBills = 0;
+    let targetMonthIncome = 0;
+
+    while (cursor <= targetDate) {
+      const yyyyMm = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}`;
+      const mSalary = data.monthlySalaries?.[yyyyMm] ?? lastKnownSalary;
+      const mExtra = data.monthlyExtras?.[yyyyMm] ?? 0;
+      const mIncome = mSalary + mExtra;
+
+      const mFixedBills = (data.fixedBills || []).reduce((acc, bill) => {
+        const bRecurrence = bill.recurrence || 'mensal';
+        const bMonthKey = getMonthKeyFromDueDate(bill.dueDate);
+        if (!bMonthKey) return acc + bill.amount;
+        if (bRecurrence === 'unico') {
+          return bMonthKey === yyyyMm ? acc + bill.amount : acc;
+        }
+        return bMonthKey <= yyyyMm ? acc + bill.amount : acc;
+      }, 0);
+
+      const mNormalBills = (data.bills || [])
+        .filter(b => !b.fixedBillId && b.dueDate && b.dueDate.startsWith(yyyyMm) && b.status !== 'pago')
+        .reduce((acc, b) => acc + b.amount, 0);
+
+      const mTotalBills = mFixedBills + mNormalBills;
+
+      projectedStartBalance = runningBalance;
+      projectedWithSalary = runningBalance + mIncome;
+      projectedAfterBills = projectedWithSalary - mTotalBills;
+      targetMonthBills = mTotalBills;
+      targetMonthIncome = mIncome;
+
+      runningBalance = projectedAfterBills;
+      cursor.setMonth(cursor.getMonth() + 1);
+    }
+
+    return {
+      projectedStartBalance,
+      projectedWithSalary,
+      projectedAfterBills,
+      targetMonthBills,
+      targetMonthIncome
+    };
+  }, [isFutureMonth, endingBalanceCurrent, today, selectedMonth, data.monthlySalaries, data.monthlyExtras, lastKnownSalary, data.fixedBills, data.bills]);
+
+  // Valores unificados para os Cards
+  const cardStartBalance = isCurrentMonth
+    ? saldoCorrente
+    : (isFutureMonth && futureProjection ? futureProjection.projectedStartBalance : saldoCorrente);
+
+  const cardWithSalary = isCurrentMonth
+    ? saldoContaComSalario
+    : (isFutureMonth && futureProjection ? futureProjection.projectedWithSalary : saldoContaComSalario);
+
+  const cardAfterBills = isCurrentMonth
+    ? saldoAposContasFixas
+    : (isFutureMonth && futureProjection ? futureProjection.projectedAfterBills : saldoAposContasFixas);
+
+  const cardMonthBills = isCurrentMonth
+    ? pendingFixedBills
+    : (isFutureMonth && futureProjection ? futureProjection.targetMonthBills : totalFixedBills);
+
+  const cardMonthBalance = isCurrentMonth
+    ? saldoPrevisto
+    : (totalReceitasAtuais - cardMonthBills);
+
   const projectionData = useMemo(
-    () => generateProjection(paidFixedBills),
-    [data.monthlySalaries, data.monthlyExtras, data.fixedBills, data.salary, selectedMonth, paidFixedBills]
+    () => generateProjection(paidBillsCurrent),
+    [data.monthlySalaries, data.monthlyExtras, data.fixedBills, data.salary, paidBillsCurrent, realCurrentYyyyMm, lastKnownSalary]
   );
 
   return (
@@ -550,13 +714,15 @@ export const FinanceBudget: React.FC = () => {
               <div className="flex items-center gap-1.5 mb-1">
                 <Wallet className="w-3.5 h-3.5 text-indigo-200 shrink-0" />
                 <p className="text-indigo-100 text-[10px] font-bold uppercase tracking-wider">
-                  Saldo da Conta Atual
+                  {isCurrentMonth ? 'Saldo da Conta Atual' : 'Saldo Inicial do Mês'}
                 </p>
               </div>
               <p className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
-                {formatCurrency(saldoCorrente, data.settings.currency)}
+                {formatCurrency(cardStartBalance, data.settings.currency)}
               </p>
-              <p className="text-[10px] text-indigo-200/80 mt-0.5">Saldo real disponível agora</p>
+              <p className="text-[10px] text-indigo-200/80 mt-0.5">
+                {isCurrentMonth ? 'Saldo real disponível agora' : `Projeção acumulada até ${selectedMonthFriendly}`}
+              </p>
             </div>
 
             <div>
@@ -567,12 +733,14 @@ export const FinanceBudget: React.FC = () => {
                 </p>
               </div>
               <p className="text-lg sm:text-xl font-extrabold text-emerald-300 tracking-tight">
-                {formatCurrency(saldoContaComSalario, data.settings.currency)}
+                {formatCurrency(cardWithSalary, data.settings.currency)}
               </p>
               <p className="text-[10px] text-indigo-200/80 mt-0.5">
-                {isSalaryReceived
-                  ? 'Salário do mês já creditado na conta'
-                  : `Saldo atual + ${formatCurrency(faltaReceberSalario, data.settings.currency)} a receber`}
+                {isCurrentMonth
+                  ? (isSalaryReceived
+                    ? 'Salário do mês já creditado na conta'
+                    : `Saldo atual + ${formatCurrency(faltaReceberSalario, data.settings.currency)} a receber`)
+                  : `Saldo projetado + ${formatCurrency(totalReceitasAtuais, data.settings.currency)} a receber`}
               </p>
             </div>
 
@@ -583,13 +751,15 @@ export const FinanceBudget: React.FC = () => {
                   Saldo c/ Contas Descontadas
                 </p>
               </div>
-              <p className={`text-lg sm:text-xl font-extrabold tracking-tight ${saldoAposContasFixas >= 0 ? 'text-white' : 'text-rose-300'}`}>
-                {formatCurrency(saldoAposContasFixas, data.settings.currency)}
+              <p className={`text-lg sm:text-xl font-extrabold tracking-tight ${cardAfterBills >= 0 ? 'text-white' : 'text-rose-300'}`}>
+                {formatCurrency(cardAfterBills, data.settings.currency)}
               </p>
               <p className="text-[10px] text-indigo-200/80 mt-0.5">
-                {pendingFixedBills > 0
-                  ? `Após deduzir ${formatCurrency(pendingFixedBills, data.settings.currency)} pendentes`
-                  : 'Todas as contas fixas já pagas'}
+                {isCurrentMonth
+                  ? (pendingFixedBills > 0
+                    ? `Após deduzir ${formatCurrency(pendingFixedBills, data.settings.currency)} pendentes`
+                    : 'Todas as contas fixas já pagas')
+                  : `Após deduzir ${formatCurrency(cardMonthBills, data.settings.currency)} em contas`}
               </p>
             </div>
           </div>
@@ -606,12 +776,12 @@ export const FinanceBudget: React.FC = () => {
             </div>
             <div>
               <p className="text-indigo-100 text-[10px] font-semibold mb-0.5 uppercase tracking-wider">
-                {paidFixedBills > 0 ? 'Contas Pendentes' : 'Total Contas Fixas'}
+                {isCurrentMonth ? (paidFixedBills > 0 ? 'Contas Pendentes' : 'Total Contas Fixas') : 'Total Contas Fixas'}
               </p>
               <p className="text-sm font-bold truncate">
-                {formatCurrency(pendingFixedBills, data.settings.currency)}
+                {formatCurrency(cardMonthBills, data.settings.currency)}
               </p>
-              {paidFixedBills > 0 && (
+              {isCurrentMonth && paidFixedBills > 0 && (
                 <p
                   className="text-[9px] text-emerald-300 font-medium truncate"
                   title={`${formatCurrency(paidFixedBills, data.settings.currency)} já pagas com o saldo em conta anterior. Total cadastrado: ${formatCurrency(totalFixedBills, data.settings.currency)}`}
@@ -624,8 +794,8 @@ export const FinanceBudget: React.FC = () => {
               <p className="text-indigo-100 text-[10px] font-semibold mb-0.5 uppercase tracking-wider">
                 Saldo no Mês
               </p>
-              <p className={`text-sm font-bold truncate ${saldoPrevisto >= 0 ? 'text-white' : 'text-rose-300'}`}>
-                {formatCurrency(saldoPrevisto, data.settings.currency)}
+              <p className={`text-sm font-bold truncate ${cardMonthBalance >= 0 ? 'text-white' : 'text-rose-300'}`}>
+                {formatCurrency(cardMonthBalance, data.settings.currency)}
               </p>
             </div>
           </div>
@@ -816,10 +986,17 @@ export const FinanceBudget: React.FC = () => {
             filteredFixedBills.map((bill) => {
               // Extrair o dia e mês se dueDate estiver preenchido (ex: "2026-08-05" -> "05/08")
               let formattedDate = bill.dueDate ? bill.dueDate : '';
-              if (bill.dueDate && bill.dueDate.includes('-')) {
-                const parts = bill.dueDate.split('-');
-                if (parts.length === 3) {
-                  formattedDate = `${parts[2]}/${parts[1]}`;
+              if (bill.dueDate) {
+                if (bill.dueDate.includes('-')) {
+                  const parts = bill.dueDate.split('-');
+                  if (parts.length === 3) {
+                    formattedDate = `${parts[2]}/${parts[1]}`;
+                  }
+                } else if (bill.dueDate.includes('/')) {
+                  const parts = bill.dueDate.split('/');
+                  if (parts.length >= 2) {
+                    formattedDate = `${parts[0]}/${parts[1]}`;
+                  }
                 }
               }
 

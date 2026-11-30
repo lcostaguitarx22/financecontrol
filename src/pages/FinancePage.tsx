@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import { useAppData } from '../hooks/useAppData';
-import { formatCurrency, formatDateBr } from '../utils/formatters';
+import { formatCurrency, formatDateBr, getMonthKeyFromDueDate } from '../utils/formatters';
 import { deleteTransaction } from '../services/storage';
 import { NewTransactionModal } from '../components/modals/NewTransactionModal';
 import { BudgetLimitsModal } from '../components/modals/BudgetLimitsModal';
@@ -94,7 +94,7 @@ export const FinancePage: React.FC<FinancePageProps> = ({ onOpenReport, onOpenRe
   
   const previsaoDespesasAtual = (data.fixedBills || []).reduce((acc, b) => {
     const bRecurrence = b.recurrence || 'mensal';
-    const bMonthKey = b.dueDate ? b.dueDate.substring(0, 7) : '';
+    const bMonthKey = getMonthKeyFromDueDate(b.dueDate);
     if (!bMonthKey) return acc + b.amount;
     if (bRecurrence === 'unico') {
       return bMonthKey === currentMonthKey ? acc + b.amount : acc;
@@ -125,7 +125,7 @@ export const FinancePage: React.FC<FinancePageProps> = ({ onOpenReport, onOpenRe
   const previsaoReceitas = nextMonthSalary + nextMonthExtra;
   const previsaoDespesas = (data.fixedBills || []).reduce((acc, b) => {
     const bRecurrence = b.recurrence || 'mensal';
-    const bMonthKey = b.dueDate ? b.dueDate.substring(0, 7) : '';
+    const bMonthKey = getMonthKeyFromDueDate(b.dueDate);
     if (!bMonthKey) return acc + b.amount;
     
     if (bRecurrence === 'unico') {

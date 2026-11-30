@@ -22,7 +22,7 @@ import {
   Edit2
 } from 'lucide-react';
 import { useAppData } from '../hooks/useAppData';
-import { formatCurrency, formatDateBr } from '../utils/formatters';
+import { formatCurrency, formatDateBr, getMonthKeyFromDueDate, getDayFromDueDate } from '../utils/formatters';
 import { toggleBillPaid, deleteBill, addBill } from '../services/storage';
 import { NewBillModal } from '../components/modals/NewBillModal';
 import { DayDetailsModal, CalendarEvent } from '../components/modals/DayDetailsModal';
@@ -72,10 +72,10 @@ export const BillsPage: React.FC = () => {
       }
     });
 
-    // Contas fixas (dueDate pode ser YYYY-MM-DD)
+    // Contas fixas (dueDate pode ser YYYY-MM-DD ou DD/MM/YYYY)
     data.fixedBills.forEach(b => {
       const bRecurrence = b.recurrence || 'mensal';
-      const bMonthKey = b.dueDate ? b.dueDate.substring(0, 7) : '';
+      const bMonthKey = getMonthKeyFromDueDate(b.dueDate);
 
       let shouldShow = true;
       if (bMonthKey) {
@@ -86,7 +86,8 @@ export const BillsPage: React.FC = () => {
         }
       }
 
-      if (shouldShow && b.dueDate && b.dueDate.split('-')[2] === dayStr) {
+      const bDay = getDayFromDueDate(b.dueDate);
+      if (shouldShow && bDay === dayStr) {
         const alreadyGenerated = data.bills.some(realBill => realBill.fixedBillId === b.id && realBill.dueDate.startsWith(currentYyyyMm));
         if (!alreadyGenerated) {
           events.push({ id: b.id, title: b.name, amount: b.amount, type: 'debito', source: 'conta_fixa' });
@@ -126,7 +127,7 @@ export const BillsPage: React.FC = () => {
     const virtualBills: any[] = [];
     (data.fixedBills || []).forEach(b => {
       const bRecurrence = b.recurrence || 'mensal';
-      const bMonthKey = b.dueDate ? b.dueDate.substring(0, 7) : '';
+      const bMonthKey = getMonthKeyFromDueDate(b.dueDate);
       let shouldShow = true;
       if (bMonthKey) {
         if (bRecurrence === 'unico') {
@@ -138,7 +139,8 @@ export const BillsPage: React.FC = () => {
       if (shouldShow && b.dueDate) {
         const alreadyGenerated = data.bills.some(realBill => realBill.fixedBillId === b.id && realBill.dueDate.startsWith(yyyyMm));
         if (!alreadyGenerated) {
-          const fakeDueDate = `${yyyyMm}-${b.dueDate.split('-')[2]}`;
+          const day = getDayFromDueDate(b.dueDate) || '01';
+          const fakeDueDate = `${yyyyMm}-${day}`;
           virtualBills.push({
             id: `virtual-${b.id}-${yyyyMm}`,
             title: b.name,

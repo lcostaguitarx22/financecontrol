@@ -81,3 +81,52 @@ export function getDaysUntilDue(dateString: string): number | null {
   return null;
 }
 
+export function getMonthKeyFromDueDate(dueDate?: string): string {
+  if (!dueDate) return '';
+  const clean = dueDate.trim();
+  try {
+    if (clean.includes('/')) {
+      const parts = clean.split('/');
+      if (parts.length === 3) {
+        const year = parts[2].length === 2 ? `20${parts[2]}` : parts[2];
+        const month = parts[1].padStart(2, '0');
+        return `${year}-${month}`;
+      } else if (parts.length === 2) {
+        // MM/YYYY
+        const year = parts[1].length === 2 ? `20${parts[1]}` : parts[1];
+        const month = parts[0].padStart(2, '0');
+        return `${year}-${month}`;
+      }
+    }
+    if (clean.includes('-')) {
+      const parts = clean.split('-');
+      if (parts[0].length === 4) {
+        return `${parts[0]}-${parts[1].padStart(2, '0')}`;
+      }
+    }
+  } catch (e) {
+    // Fallback
+  }
+  return clean.substring(0, 7);
+}
+
+export function getDayFromDueDate(dueDate?: string): string {
+  if (!dueDate) return '';
+  const clean = dueDate.trim();
+  try {
+    if (clean.includes('/')) {
+      const parts = clean.split('/');
+      return parts[0].padStart(2, '0');
+    }
+    if (clean.includes('-')) {
+      const parts = clean.split('-');
+      if (parts.length === 3) {
+        return parts[2].padStart(2, '0');
+      }
+    }
+  } catch (e) {
+    // Fallback
+  }
+  return '';
+}
+

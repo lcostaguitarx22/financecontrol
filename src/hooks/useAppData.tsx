@@ -80,10 +80,23 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
                 if (parts.length === 3) {
                   const y = parts[2].length === 2 ? `20${parts[2]}` : parts[2];
                   needsUpdate = true;
-                  return { ...bill, dueDate: `${y}-${parts[1]}-${parts[0]}` };
+                  return { ...bill, dueDate: `${y}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}` };
                 }
               }
               return bill;
+            });
+
+            let updatedFixedBills = [...(loadedData.fixedBills || [])];
+            updatedFixedBills = updatedFixedBills.map(fb => {
+              if (fb.dueDate && fb.dueDate.includes('/')) {
+                const parts = fb.dueDate.split('/');
+                if (parts.length === 3) {
+                  const y = parts[2].length === 2 ? `20${parts[2]}` : parts[2];
+                  needsUpdate = true;
+                  return { ...fb, dueDate: `${y}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}` };
+                }
+              }
+              return fb;
             });
             // --- FIM MIGRAÇÃO DE DATAS ---
 
@@ -132,10 +145,12 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
             if (needsUpdate) {
               loadedData.bills = updatedBills;
+              loadedData.fixedBills = updatedFixedBills;
               loadedData.transactions = updatedTransactions;
               setDoc(docRef, loadedData);
             } else {
-              loadedData.bills = updatedBills; // sempre garantir que a versão em memória receba o update se houve, mesmo sem salvar no db se não precisava
+              loadedData.bills = updatedBills;
+              loadedData.fixedBills = updatedFixedBills;
             }
 
             setData(loadedData);
